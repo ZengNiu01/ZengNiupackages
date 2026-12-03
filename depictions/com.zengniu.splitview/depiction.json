@@ -9,6 +9,16 @@
       "views": [
         { "class": "DepictionHeaderView", "title": "曾牛-分屏🐮" },
         { "class": "DepictionMarkdownView", "markdown": "此包为ios16 17版本 iOS15 源里另外一个，功能会按时下放到 iOS15，授权免费作者 QQ198379703\n\n曾牛分屏当前处于内测阶段，插件免费授权；作者反馈群号 1121798145。插件让真实 App 场景以小窗呈现，不是截图模拟。主窗可直接操作 App，并可在实时空挂、悬浮图标与底部下探卡片之间切换，方便在多个 App 间查看和处理内容。\n\n以下为功能与设计概览，需完成授权并启用插件，相关入口与选项可按设置选用；具体表现随内测迭代更新，以安装版本为准。", "useRawFormat": false },
+        { "class": "DepictionSubheaderView", "title": "插件截图" },
+        {
+          "class": "DepictionScreenshotsView",
+          "itemSize": "{160, 345}",
+          "itemCornerRadius": 12,
+          "screenshots": [
+            { "url": "https://ys8smjzty4-dot.github.io/ZengNiupackages/depictions/com.zengniu.splitview/screenshots/screenshot-1.jpg", "accessibilityText": "曾牛分屏插件截图 1" },
+            { "url": "https://ys8smjzty4-dot.github.io/ZengNiupackages/depictions/com.zengniu.splitview/screenshots/screenshot-2.jpg", "accessibilityText": "曾牛分屏插件截图 2" }
+          ]
+        },
         { "class": "DepictionSubheaderView", "title": "可交互小窗与窗口整理" },
         { "class": "DepictionMarkdownView", "markdown": "主窗支持拖动、等比缩放和 App 方向旋转，可按设置选择设备旋转跟随。桌面图标手势可打开小窗；已有窗口可通过桌面图标恢复。\n\n多个 App 可在主窗、空挂与悬浮图标间整理：一档空挂贴边，二／三档用于自由移动与不同布局；空挂侧重实时查看，操作 App 时需恢复主窗。窗口也可收为悬浮图标，或停靠底部成为下探卡片，再取出恢复。具体档位、数量及下探条件以安装版本与设置为准，不保证后台持续保活。", "useRawFormat": false },
         { "class": "DepictionSubheaderView", "title": "按需选择的快捷入口" },

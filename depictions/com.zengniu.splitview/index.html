@@ -28,6 +28,9 @@ nav a:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 h2 { font-size:24px; line-height:1.5; margin:24px 0 12px; }
 h3 { font-size:19px; line-height:1.5; margin:28px 0 12px; padding-top:20px; border-top:1px solid var(--line); }
 .copy { white-space:pre-line; margin:0 0 16px; }
+.screenshots { display:flex; gap:14px; overflow-x:auto; padding:4px 0 16px; }
+.screenshots a { flex:0 0 auto; }
+.screenshots img { display:block; width:auto; max-width:100%; height:320px; object-fit:contain; border:1px solid var(--line); border-radius:12px; }
 [hidden] { display:none !important; }
 footer { margin-top:24px; color:var(--muted); font-size:13px; }
 @media(prefers-color-scheme:dark) { :root { --bg:#191815; --card:#22211e; --text:#f3eee5; --muted:#c2b9a9; --line:#4b4539; --accent:#f6c54a; --notice:#332c18; } }
@@ -90,6 +93,24 @@ fetch("depiction.json").then(response => {
         element = document.createElement("p");
         element.className = "copy";
         element.textContent = view.markdown;
+      } else if (view.class === "DepictionScreenshotsView") {
+        element = document.createElement("div");
+        element.className = "screenshots";
+        element.setAttribute("aria-label", "插件截图");
+        for (const screenshot of view.screenshots) {
+          const url = new URL(screenshot.url, location.href);
+          if (url.protocol !== "https:" || url.origin !== location.origin) {
+            throw new Error("Invalid screenshot URL");
+          }
+          const link = document.createElement("a");
+          link.href = url.href;
+          const image = document.createElement("img");
+          image.src = url.href;
+          image.alt = screenshot.accessibilityText || "插件截图";
+          image.loading = "lazy";
+          link.append(image);
+          element.append(link);
+        }
       } else {
         throw new Error("Unsupported depiction view");
       }
