@@ -1,0 +1,29 @@
+name: Cloud build smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/cloud-build-test.yml"
+      - "cloud-test/**"
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          swift --version
+          clang --version
+
+      - name: Compile and run a tiny Swift program
+        run: |
+          swiftc cloud-test/hello.swift -o hello
+          ./hello
+
+      - name: Compile and run a tiny Objective-C program
+        run: |
+          clang -arch arm64 -framework Foundation cloud-test/hello.m -o hello_objc
+          ./hello_objc

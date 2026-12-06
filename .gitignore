@@ -6,3 +6,8 @@
 /Release
 /Release.gpg
 /InRelease
+
+# Large local-only working dirs, never push to the APT repo
+/cloud-sources/
+/sources/
+/Attachments/
