@@ -94,17 +94,20 @@ jobs:
         run: |
           set -o pipefail
           if ! bash scripts/cloud-build.sh; then
-            echo "cloud-build.sh exited non-zero; tailing coordinator and build logs" | tee -a "$GITHUB_STEP_SUMMARY"
-            for f in cloud-output/logs/coordinator.log cloud-output/logs/app-resolve.log cloud-output/logs/app-build.log cloud-output/logs/engine-resolve.log cloud-output/logs/engine-build.log cloud-output/logs/native-build.log; do
+            echo "cloud-build.sh exited non-zero" | tee -a "$GITHUB_STEP_SUMMARY"
+            LOGS="cloud-output/logs/coordinator.log cloud-output/logs/app-resolve.log cloud-output/logs/app-build.log cloud-output/logs/engine-resolve.log cloud-output/logs/engine-build.log cloud-output/logs/native-build.log"
+            for f in $LOGS; do
               if [ -f "$f" ]; then
-                {
-                  echo ""
-                  echo "### $f (last 200 lines)"
-                  echo '```'
-                  tail -n 200 "$f"
-                  echo '```'
-                } >> "$GITHUB_STEP_SUMMARY"
+                { echo ""; echo "### $f (last 200 lines)"; echo '```'; tail -n 200 "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
               fi
+            done
+            echo ""
+            echo "=== ERROR LINES (annotations) ==="
+            for f in $LOGS; do
+              [ -f "$f" ] || continue
+              grep -nE "error:|fatal error|FAILED:|following build commands failed|Compilation failed|ld: error|cannot find|No such module|Command PhaseScriptExecution" "$f" 2>/dev/null | head -n 40 | while IFS= read -r line; do
+                echo "::error::[$(basename "$f")] $line"
+              done
             done
             exit 1
           fi
