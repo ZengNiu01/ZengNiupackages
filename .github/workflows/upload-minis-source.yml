@@ -1,5 +1,7 @@
 name: Upload Minis source as release asset
 
+# Trigger with workflow_dispatch after all 28 chunks are pushed, or push any
+# change to this file. Chunk-only pushes do NOT trigger this workflow by design.
 on:
   workflow_dispatch:
   push:
