@@ -13,35 +13,57 @@ jobs:
   upload:
     runs-on: ubuntu-24.04
     steps:
+      - name: Checkout triggering commit
+        uses: actions/checkout@v4
+
       - name: Assemble tarball from committed chunks
+        env:
+          EXPECTED_SHA256: a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p work
-          cd work
-          BASE=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main
-          echo "Downloading chunks from ${BASE}"
+          DIR=cloud-build-parts
+          EXPECTED=()
           for i in $(seq -w 000 027); do
-            curl -sSL --retry 5 --retry-delay 3 -o "part-${i}" \
-              "${BASE}/minis-devkit-source.tar.gz.part-${i}"
-            echo "part-${i}: $(stat -c%s part-${i}) bytes"
+            EXPECTED+=("${DIR}/minis-devkit-source.tar.gz.part-${i}")
           done
-          echo "==concat sha256=="
-          cat part-* | sha256sum
-          cat part-* > minis-devkit-source.tar.gz
+          echo "==checking chunk presence and size=="
+          for f in "${EXPECTED[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "MISSING chunk: $f" >&2
+              exit 1
+            fi
+            echo "$f: $(stat -c%s "$f") bytes"
+          done
+          echo "==strict concat in order 000-027=="
+          OUT=work/minis-devkit-source.tar.gz
+          : > "$OUT"
+          for f in "${EXPECTED[@]}"; do
+            cat "$f" >> "$OUT"
+          done
           echo "==assembled sha256=="
-          sha256sum minis-devkit-source.tar.gz
-          echo "a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06  minis-devkit-source.tar.gz" | sha256sum -c -
+          sha256sum "$OUT"
+          echo "assembled size: $(stat -c%s "$OUT") bytes"
+          echo "${EXPECTED_SHA256}  $OUT" | sha256sum -c -
 
       - name: Create release and upload asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euo pipefail
           TAG=minis-devkit-source
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Minis devkit source" \
-            --notes "Full Minis/Apelin source archive (minis-devkit-source.tar.gz, sha256 a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06)" \
-            work/minis-devkit-source.tar.gz
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists; uploading asset to it"
+            gh release upload "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber \
+              work/minis-devkit-source.tar.gz
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Minis devkit source" \
+              --notes "Full Minis/Apelin devkit source archive (minis-devkit-source.tar.gz, sha256 a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06)" \
+              work/minis-devkit-source.tar.gz
+          fi
           echo "==release assets=="
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
