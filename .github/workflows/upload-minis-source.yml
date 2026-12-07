@@ -1,0 +1,44 @@
+name: Upload Minis source as release asset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Assemble tarball from committed chunks
+        run: |
+          set -e
+          mkdir -p work
+          cd work
+          BASE=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main
+          echo "Downloading chunks from ${BASE}"
+          for i in $(seq -w 000 027); do
+            curl -sSL --retry 5 --retry-delay 3 -o "part-${i}" \
+              "${BASE}/minis-devkit-source.tar.gz.part-${i}"
+            echo "part-${i}: $(stat -c%s part-${i}) bytes"
+          done
+          echo "==concat sha256=="
+          cat part-* | sha256sum
+          cat part-* > minis-devkit-source.tar.gz
+          echo "==assembled sha256=="
+          sha256sum minis-devkit-source.tar.gz
+          echo "a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06  minis-devkit-source.tar.gz" | sha256sum -c -
+
+      - name: Create release and upload asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG=minis-devkit-source
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Minis devkit source" \
+            --notes "Full Minis/Apelin source archive (minis-devkit-source.tar.gz, sha256 a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06)" \
+            work/minis-devkit-source.tar.gz
+          echo "==release assets=="
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'
