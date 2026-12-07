@@ -71,6 +71,30 @@ jobs:
           done
           echo "Source tree in place at workspace root."
 
+      - name: Exclude DevelopmentKit/Tests from the Minis app target
+        shell: bash
+        run: |
+          set -euo pipefail
+          # DevelopmentKit is an Xcode 16 file-system-synchronized group attached to the
+          # Minis app target. Its exception set already lists the "Tests" folder in
+          # membershipExceptions, but on Xcode 26 that alone does not stop the folder's
+          # Swift sources from being compiled into the app module, so the unit-test file
+          # (which imports XCTest) fails the app build. Listing the folder in
+          # explicitFolders as well makes it a folder reference that is never compiled as
+          # Swift source, matching the pattern already used by MinisTests/Standalone.
+          python3 - <<'PY'
+          p = "src/ios/Minis.xcodeproj/project.pbxproj"
+          s = open(p, encoding="utf-8").read()
+          old = ('D3E000000000000000000020 /* DevelopmentKit */ = {isa = PBXFileSystemSynchronizedRootGroup; '
+                 'exceptions = (D3E000000000000000000021, ); explicitFileTypes = {}; explicitFolders = ();')
+          new = ('D3E000000000000000000020 /* DevelopmentKit */ = {isa = PBXFileSystemSynchronizedRootGroup; '
+                 'exceptions = (D3E000000000000000000021, ); explicitFileTypes = {}; explicitFolders = (Tests, );')
+          n = s.count(old)
+          assert n == 1, f"expected exactly 1 DevelopmentKit synchronized-root-group line, found {n}"
+          open(p, "w", encoding="utf-8").write(s.replace(old, new))
+          print("patched: DevelopmentKit/Tests excluded from Minis app compilation")
+          PY
+
       - name: Select installed Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
