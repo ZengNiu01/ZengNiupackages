@@ -2,6 +2,9 @@ name: Upload Minis source as release asset
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/upload-minis-source.yml"
 
 permissions:
   contents: write
