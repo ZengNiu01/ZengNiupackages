@@ -48,7 +48,7 @@ jobs:
       - name: Download and verify source asset
         env:
           ASSET_URL: https://github.com/${{ github.repository }}/releases/download/minis-devkit-source/minis-devkit-source.tar.gz
-          EXPECTED_SHA256: a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06
+          EXPECTED_SHA256: f528474d5ba0f018e8e265591c430ddc0f22e5542f8629de52f5b8f208d1a36e
         shell: bash
         run: |
           set -euo pipefail
