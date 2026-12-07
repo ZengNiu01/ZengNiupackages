@@ -1,0 +1,110 @@
+name: Minis DevKit Cloud Build (release asset)
+
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: Package layout
+        required: true
+        type: choice
+        default: roothide
+        options: [roothide, rootless, both]
+      package_version:
+        description: Debian package version
+        required: true
+        default: '1.15+devkit.cloud1'
+      xcode_version:
+        description: Installed Xcode selection (latest-stable or exact version)
+        required: true
+        default: latest-stable
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minis-cloud-asset-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      CLOUD_BOOTSTRAP: ${{ inputs.bootstrap }}
+      CLOUD_PACKAGE_VERSION: ${{ inputs.package_version }}
+    steps:
+      - name: Download and verify source asset
+        env:
+          ASSET_URL: https://github.com/${{ github.repository }}/releases/download/minis-devkit-source/minis-devkit-source.tar.gz
+          EXPECTED_SHA256: a891fb3058f53357854e9f5b375dcef783e200e202498c225a9328d0a4dcce06
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fSL --retry 5 --retry-delay 3 -o source.tar.gz "$ASSET_URL"
+          echo "==downloaded sha256=="
+          sha256sum source.tar.gz
+          echo "${EXPECTED_SHA256}  source.tar.gz" | sha256sum -c -
+
+      - name: Extract source to workspace root
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p staged
+          tar -xzf source.tar.gz -C staged
+          shopt -s dotglob
+          mv staged/minis-devkit/* "$GITHUB_WORKSPACE"/
+          rm -rf staged source.tar.gz
+          for p in src/ios/Minis.xcodeproj/project.pbxproj DevKit/Apelin/Apelin.xcodeproj/project.pbxproj scripts/cloud-build.sh; do
+            [[ -f "$p" ]] || { echo "Missing source input after extract: $p" >&2; exit 66; }
+          done
+          echo "Source tree in place at workspace root."
+
+      - name: Select installed Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: ${{ inputs.xcode_version }}
+
+      - name: Check source and runner contract
+        run: bash scripts/cloud-build.sh --check
+
+      - name: Install native build and packaging tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ninja llvm lld libarchive pkg-config meson go dpkg ldid zstd
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+      - name: Provision official Metal compiler component
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun --sdk iphoneos metal --version
+
+      - name: Build merged application and all engine services
+        run: bash scripts/cloud-build.sh
+
+      - name: Upload installable packages and build manifest
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-DevKit-${{ github.run_number }}-${{ inputs.bootstrap }}
+          path: cloud-output/packages/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload complete failure or success diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-Cloud-Logs-${{ github.run_number }}
+          path: |
+            cloud-output/logs/
+            cloud-output/evidence/
+          if-no-files-found: warn
+          retention-days: 14
