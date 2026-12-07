@@ -151,15 +151,70 @@ jobs:
           fi
           lipo -archs "$RUNTIME_DIR/libswiftCompatibilitySpan.dylib"
           echo "RUNTIME_DIR=$RUNTIME_DIR" >> "$GITHUB_ENV"
-          # Patch the coordinator to pass the prepared runtime directory.
+          # Write a helper that thins fat (universal) Mach-O images to arm64. The
+          # packaging audit accepts only thin little-endian arm64 Mach-O, but SwiftPM
+          # binary dependencies (e.g. libarchive.xcframework) can embed fat
+          # executables in the staged app/engine products.
+          cat > scripts/cloud-thin.py <<'THIN_EOF'
+          """Thin fat (universal) Mach-O images in staged Xcode products to arm64."""
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          FAT_MAGICS = {
+              b"\xca\xfe\xba\xbe",  # FAT_MAGIC
+              b"\xbe\xba\xfe\xca",  # FAT_CIGAM
+              b"\xca\xfe\xba\xbf",  # FAT_MAGIC_64
+              b"\xbf\xba\xfe\xca",  # FAT_CIGAM_64
+          }
+
+          def main(argv):
+              thinned = 0
+              for base in argv[1:]:
+                  root = Path(base)
+                  if not root.is_dir():
+                      continue
+                  for path in root.rglob("*"):
+                      if not path.is_file():
+                          continue
+                      try:
+                          with path.open("rb") as stream:
+                              magic = stream.read(4)
+                      except OSError:
+                          continue
+                      if magic not in FAT_MAGICS:
+                          continue
+                      probe = subprocess.run(["lipo", "-archs", str(path)], capture_output=True, text=True)
+                      archs = probe.stdout.split()
+                      if probe.returncode != 0 or len(archs) <= 1 or "arm64" not in archs:
+                          continue
+                      thin = path.with_name(path.name + ".cloudthin")
+                      subprocess.run(["lipo", "-thin", "arm64", str(path), "-output", str(thin)], check=True)
+                      thin.replace(path)
+                      thinned += 1
+                      print("thinned to arm64:", path)
+              print("cloud-thin: thinned", thinned, "image(s)")
+
+          if __name__ == "__main__":
+              main(sys.argv)
+          THIN_EOF
+          # Patch the coordinator: thin fat images before packaging, and pass the
+          # prepared thin Swift runtime directory.
           python3 - <<'PY'
           p = "scripts/cloud-build.sh"
           s = open(p, encoding="utf-8").read()
           anchor = '--bootstrap "${CLOUD_BOOTSTRAP:-roothide}" --version "${CLOUD_PACKAGE_VERSION:-1.15+devkit.cloud1}"'
           assert s.count(anchor) == 1, f"expected 1 package anchor, found {s.count(anchor)}"
           s = s.replace(anchor, anchor + ' --swift-runtime-dir "$RUNTIME_DIR"')
+          pkg = "python3 scripts/cloud-package.py --app-products"
+          assert s.count(pkg) == 1, f"expected 1 package call, found {s.count(pkg)}"
+          thin_call = ('python3 scripts/cloud-thin.py '
+                       '"$DERIVED_APP/Build/Products/Release-iphoneos" '
+                       '"$DERIVED_ENGINE/Build/Products/Release-iphoneos" '
+                       '2>&1 | tee "$OUT/logs/cloud-thin.log"\n')
+          s = s.replace(pkg, thin_call + pkg)
           open(p, "w", encoding="utf-8").write(s)
-          print("patched cloud-build.sh to pass --swift-runtime-dir")
+          print("patched cloud-build.sh: cloud-thin.py + --swift-runtime-dir")
           PY
 
       - name: Build merged application and all engine services
