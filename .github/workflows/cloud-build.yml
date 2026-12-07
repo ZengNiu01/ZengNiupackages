@@ -22,7 +22,7 @@ on:
       - ".github/workflows/cloud-build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: minis-cloud-asset-${{ github.ref }}
@@ -120,6 +120,28 @@ jobs:
           path: cloud-output/packages/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload failure diagnostics as public release asset
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p diag
+          OUT=diag/cloud-build-logs-${{ github.run_number }}.txt
+          : > "$OUT"
+          LOGS="cloud-output/logs/coordinator.log cloud-output/logs/app-resolve.log cloud-output/logs/app-build.log cloud-output/logs/engine-resolve.log cloud-output/logs/engine-build.log cloud-output/logs/native-build.log"
+          for f in $LOGS; do
+            if [ -f "$f" ]; then
+              { echo "===== $f (last 250 lines) ====="; tail -n 250 "$f"; echo; } >> "$OUT"
+            fi
+          done
+          if [ -f cloud-output/evidence/xcode.txt ]; then
+            { echo "===== xcode.txt ====="; cat cloud-output/evidence/xcode.txt; } >> "$OUT"
+          fi
+          echo "wrote $OUT ($(wc -l < "$OUT") lines)"
+          gh release upload minis-devkit-source "$OUT" --repo "$GITHUB_REPOSITORY" --clobber || \
+            gh release create minis-devkit-source "$OUT" --repo "$GITHUB_REPOSITORY" --title "Minis devkit source" --notes "source + build logs"
 
       - name: Upload complete failure or success diagnostics
         if: always()
