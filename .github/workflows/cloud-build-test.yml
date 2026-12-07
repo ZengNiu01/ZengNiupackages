@@ -9,21 +9,26 @@ on:
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain info
+      - name: Compiler info
         run: |
-          swift --version
-          clang --version
+          clang --version | head -1
+          gcc --version | head -1
+
+      - name: Set up Swift
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0"
 
       - name: Compile and run a tiny Swift program
         run: |
           swiftc cloud-test/hello.swift -o hello
           ./hello
 
-      - name: Compile and run a tiny Objective-C program
+      - name: Compile and run a tiny C program
         run: |
-          clang -arch arm64 -framework Foundation cloud-test/hello.m -o hello_objc
-          ./hello_objc
+          clang cloud-test/hello.c -o hello_c
+          ./hello_c
