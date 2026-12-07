@@ -126,6 +126,42 @@ jobs:
           fi
           xcrun --sdk iphoneos metal --version
 
+      - name: Prepare thin arm64 Swift runtime and wire it into packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          # cloud-package.py audits the bundled Swift compatibility runtime as a thin
+          # arm64 Mach-O, but Xcode 26 ships libswiftCompatibilitySpan.dylib as a
+          # universal (fat) binary whose fat header is rejected by the audit. Extract
+          # the arm64 slice into a dedicated runtime directory and point the
+          # coordinator at it via --swift-runtime-dir (install name is preserved).
+          RUNTIME_DIR="$RUNNER_TEMP/swift-runtime-arm64"
+          mkdir -p "$RUNTIME_DIR"
+          SWIFT_BIN="$(xcrun --sdk iphoneos --find swiftc)"
+          LIBROOT="$(dirname "$(dirname "$SWIFT_BIN")")/lib"
+          SPAN="$(ls "$LIBROOT"/swift-*/iphoneos/libswiftCompatibilitySpan.dylib | head -n1)"
+          echo "source dylib: $SPAN"
+          test -f "$SPAN"
+          if [ "$(lipo -archs "$SPAN" | wc -w | tr -d ' ')" -gt 1 ]; then
+            lipo -thin arm64 "$SPAN" -output "$RUNTIME_DIR/libswiftCompatibilitySpan.dylib"
+            echo "extracted arm64 thin slice"
+          else
+            cp "$SPAN" "$RUNTIME_DIR/libswiftCompatibilitySpan.dylib"
+            echo "already thin; copied"
+          fi
+          lipo -archs "$RUNTIME_DIR/libswiftCompatibilitySpan.dylib"
+          echo "RUNTIME_DIR=$RUNTIME_DIR" >> "$GITHUB_ENV"
+          # Patch the coordinator to pass the prepared runtime directory.
+          python3 - <<'PY'
+          p = "scripts/cloud-build.sh"
+          s = open(p, encoding="utf-8").read()
+          anchor = '--bootstrap "${CLOUD_BOOTSTRAP:-roothide}" --version "${CLOUD_PACKAGE_VERSION:-1.15+devkit.cloud1}"'
+          assert s.count(anchor) == 1, f"expected 1 package anchor, found {s.count(anchor)}"
+          s = s.replace(anchor, anchor + ' --swift-runtime-dir "$RUNTIME_DIR"')
+          open(p, "w", encoding="utf-8").write(s)
+          print("patched cloud-build.sh to pass --swift-runtime-dir")
+          PY
+
       - name: Build merged application and all engine services
         shell: bash
         run: |
