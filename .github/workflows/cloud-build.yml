@@ -38,6 +38,12 @@ jobs:
       HOMEBREW_NO_ANALYTICS: '1'
       CLOUD_BOOTSTRAP: ${{ inputs.bootstrap || 'roothide' }}
       CLOUD_PACKAGE_VERSION: ${{ inputs.package_version || '1.15+devkit.cloud1' }}
+      # Pin the Go toolchain to the version declared by deps/rclone-mobile/go.mod.
+      # Runner's brew Go (1.27.x) enables the jsonv2 experiment, which selects the
+      # go-json-experiment alias.go branch whose standard-library aliases no longer
+      # match the pinned module source, breaking tailscale v1.94.2 compilation.
+      GOTOOLCHAIN: go1.25.5
+      GOEXPERIMENT: nojsonv2
     steps:
       - name: Download and verify source asset
         env:
@@ -79,6 +85,13 @@ jobs:
           set -euo pipefail
           brew install ninja llvm lld libarchive pkg-config meson go dpkg ldid zstd
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+      - name: Select Go version declared by rclone module
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          check-latest: false
+          cache: false
 
       - name: Provision official Metal compiler component
         shell: bash
