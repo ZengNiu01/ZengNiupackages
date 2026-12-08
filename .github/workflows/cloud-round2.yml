@@ -78,7 +78,21 @@ jobs:
           xcode-version: latest-stable
       - name: Check source and runner contract
         working-directory: round2-source
-        run: bash scripts/cloud-build.sh --check
+        shell: bash
+        run: |
+          set -uo pipefail
+          bash scripts/cloud-build.sh --check 2>&1 | tee cloud-output/precheck-console.log
+          status=${PIPESTATUS[0]}
+          if [[ "$status" -ne 0 ]]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path('cloud-output/precheck-console.log')
+          text = p.read_text(errors='replace')[-16000:]
+          text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=Source precheck diagnostic::' + text)
+          PY
+          fi
+          exit "$status"
       - name: Install native build and packaging tools
         shell: bash
         run: |
@@ -115,6 +129,7 @@ jobs:
         with:
           name: Minis-Round2-Logs-${{ github.run_number }}
           path: |
+            round2-source/cloud-output/precheck-console.log
             round2-source/cloud-output/logs/
             round2-source/cloud-output/evidence/
           if-no-files-found: warn
