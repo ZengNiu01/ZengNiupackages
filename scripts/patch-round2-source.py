@@ -30,5 +30,26 @@ report = {
     'buildVerified': False,
 }
 evidence = root / 'cloud-output/evidence/source-corrections.json'
-evidence.write_text(json.dumps([report], indent=2) + '\n')
-print(json.dumps(report))
+reports = [report]
+path = root / 'src/ios/DevelopmentKit/DevelopmentRuntime.swift'
+before = path.read_bytes()
+text = before.decode()
+corrections = [
+    ('let data = try await MinisDevCall.$current.withValue(ticket) {',
+     'let data: Any = try await MinisDevCall.$current.withValue(ticket) { () async throws -> Any in'),
+    ('guard error.details["errno"] as? Int == ENOENT else { throw error }',
+     'guard let code = error.details["errno"] as? Int, code == Int(ENOENT) else { throw error }'),
+]
+for old, new in corrections:
+    assert text.count(old) == 1, 'DevelopmentRuntime source changed; review required: ' + old
+    text = text.replace(old, new)
+path.write_text(text)
+reports.append({
+    'path': str(path.relative_to(root)),
+    'reason': 'Declare heterogeneous operation result as Any and explicitly unwrap errno; Xcode run 47982236503 errors at lines 78 and 286',
+    'beforeSHA256': hashlib.sha256(before).hexdigest(),
+    'afterSHA256': hashlib.sha256(path.read_bytes()).hexdigest(),
+    'buildVerified': False,
+})
+evidence.write_text(json.dumps(reports, indent=2) + '\n')
+print(json.dumps(reports))
