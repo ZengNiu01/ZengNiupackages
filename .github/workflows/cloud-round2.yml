@@ -1,0 +1,121 @@
+name: Minis round 2 cloud build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/cloud-round2.yml'
+permissions:
+  contents: read
+concurrency:
+  group: minis-round2-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      CLOUD_BOOTSTRAP: roothide
+      CLOUD_PACKAGE_VERSION: '1.15+devkit.cloud2'
+      GOTOOLCHAIN: go1.25.5
+      GOEXPERIMENT: nojsonv2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Assemble and verify submitted source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, stat, zipfile
+          from pathlib import Path, PurePosixPath
+          parts = Path('cloud-round2-parts')
+          manifest = json.loads((parts / 'manifest.json').read_text())
+          assert manifest['sha256'] == 'f472ff544291d2a4f5e4ad811a0166b75ca989717647920fbc5735409703b833'
+          archive = Path(os.environ['RUNNER_TEMP']) / 'round2-source.zip'
+          digest = hashlib.sha256()
+          with archive.open('wb') as output:
+              for row in manifest['parts']:
+                  data = (parts / row['name']).read_bytes()
+                  assert len(data) == row['size']
+                  assert hashlib.sha256(data).hexdigest() == row['sha256']
+                  digest.update(data)
+                  output.write(data)
+          assert archive.stat().st_size == manifest['size']
+          assert digest.hexdigest() == manifest['sha256']
+          root = Path('round2-source')
+          root.mkdir()
+          with zipfile.ZipFile(archive) as source:
+              for item in source.infolist():
+                  rel = PurePosixPath(item.filename)
+                  assert not rel.is_absolute() and '..' not in rel.parts
+                  dest = root.joinpath(*rel.parts)
+                  assert dest.parent.resolve().is_relative_to(root.resolve())
+                  mode = item.external_attr >> 16
+                  if item.is_dir():
+                      dest.mkdir(parents=True, exist_ok=True)
+                      continue
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  data = source.read(item)
+                  if stat.S_ISLNK(mode):
+                      dest.symlink_to(data.decode())
+                  else:
+                      dest.write_bytes(data)
+                      if mode & 0o777:
+                          dest.chmod(mode & 0o777)
+          evidence = root / 'cloud-output/evidence'
+          evidence.mkdir(parents=True)
+          (evidence / 'uploaded-archive.json').write_text(json.dumps(manifest, indent=2))
+          print('Verified submitted archive:', digest.hexdigest())
+          PY
+      - name: Select installed Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Check source and runner contract
+        working-directory: round2-source
+        run: bash scripts/cloud-build.sh --check
+      - name: Install native build and packaging tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ninja llvm lld libarchive pkg-config meson go dpkg ldid zstd
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          check-latest: false
+          cache: false
+      - name: Provision official Metal compiler component
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun --sdk iphoneos metal --version
+      - name: Build submitted application and engine
+        working-directory: round2-source
+        run: bash scripts/cloud-build.sh
+      - name: Upload installable packages
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-Round2-${{ github.run_number }}-roothide
+          path: round2-source/cloud-output/packages/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minis-Round2-Logs-${{ github.run_number }}
+          path: |
+            round2-source/cloud-output/logs/
+            round2-source/cloud-output/evidence/
+          if-no-files-found: warn
+          retention-days: 14
