@@ -51,5 +51,28 @@ reports.append({
     'afterSHA256': hashlib.sha256(path.read_bytes()).hexdigest(),
     'buildVerified': False,
 })
+path = root / 'scripts/cloud-thin.py'
+before = path.read_bytes()
+text = before.decode()
+old = '''        arm64(temporary)
+        if run([lipo, '-archs', temporary]).split() != ['arm64']:'''
+new = '''        # Xcode also emits universal static framework archives. lipo -thin
+        # correctly produces an ar archive for those, not a Mach-O dylib.
+        # Retain the exact architecture check for both output formats.
+        with temporary.open('rb') as stream:
+            is_archive = stream.read(8) == b'!<arch>\\n'
+        if not is_archive:
+            arm64(temporary)
+        if run([lipo, '-archs', temporary]).split() != ['arm64']:'''
+assert text.count(old) == 1, 'cloud-thin source changed; review required'
+text = text.replace(old, new)
+path.write_text(text)
+reports.append({
+    'path': str(path.relative_to(root)),
+    'reason': 'Accept arm64 static ar archives after lipo thinning while preserving exact architecture validation; run 47985014261 compiled app and engine, then failed on libarchive static framework',
+    'beforeSHA256': hashlib.sha256(before).hexdigest(),
+    'afterSHA256': hashlib.sha256(path.read_bytes()).hexdigest(),
+    'buildVerified': False,
+})
 evidence.write_text(json.dumps(reports, indent=2) + '\n')
 print(json.dumps(reports))
