@@ -130,6 +130,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/patch-round3-widget.py round3-source
+      - name: Adapt Swift toolbar and logging call sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/patch-round3-swift.py round3-source
       - name: Build submitted application and engine
         working-directory: round3-source
         shell: bash
