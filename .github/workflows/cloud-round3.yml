@@ -119,6 +119,12 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
           xcrun --sdk iphoneos metal --version
+      - name: Adapt and validate macOS FFmpeg host tool recipe
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/patch-round3-host-tools.py round3-source
+          bash -n round3-source/deps/build_ffmpeg.sh
       - name: Build submitted application and engine
         working-directory: round3-source
         shell: bash
