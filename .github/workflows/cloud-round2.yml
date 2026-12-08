@@ -72,6 +72,8 @@ jobs:
           (evidence / 'uploaded-archive.json').write_text(json.dumps(manifest, indent=2))
           print('Verified submitted archive:', digest.hexdigest())
           PY
+      - name: Apply reviewed round 2 source corrections
+        run: python3 scripts/patch-round2-source.py
       - name: Select installed Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
