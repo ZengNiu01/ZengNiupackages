@@ -1,4 +1,5 @@
 name: Minis round 3 cloud build
+# Retry after GitHub hosted macOS arm64 capacity failure (2026-12-08).
 on:
   workflow_dispatch:
   push:
