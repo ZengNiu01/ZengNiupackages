@@ -121,7 +121,28 @@ jobs:
           xcrun --sdk iphoneos metal --version
       - name: Build submitted application and engine
         working-directory: round2-source
-        run: bash scripts/cloud-build.sh
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          bash scripts/cloud-build.sh 2>&1 | tee cloud-output/build-console.log
+          status=${PIPESTATUS[0]}
+          if [[ "$status" -ne 0 ]]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          import re
+          text = Path('cloud-output/build-console.log').read_text(errors='replace')
+          lines = text.splitlines()
+          matches = [i for i, line in enumerate(lines) if re.search(r'error:|fatal error|BUILD FAILED|failed:', line, re.I)]
+          selected = set()
+          for i in matches[:30]:
+              selected.update(range(max(0, i-2), min(len(lines), i+4)))
+          excerpt = '\n'.join(lines[i] for i in sorted(selected)) if selected else '\n'.join(lines[-100:])
+          excerpt = excerpt[:24000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print('::error title=Cloud build diagnostic::' + excerpt)
+          PY
+          fi
+          exit "$status"
       - name: Upload installable packages
         if: success()
         uses: actions/upload-artifact@v4
@@ -137,6 +158,7 @@ jobs:
           name: Minis-Round2-Logs-${{ github.run_number }}
           path: |
             round2-source/cloud-output/precheck-console.log
+            round2-source/cloud-output/build-console.log
             round2-source/cloud-output/logs/
             round2-source/cloud-output/evidence/
           if-no-files-found: warn
