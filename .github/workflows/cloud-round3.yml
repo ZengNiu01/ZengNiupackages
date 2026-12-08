@@ -125,6 +125,11 @@ jobs:
           set -euo pipefail
           python3 scripts/patch-round3-host-tools.py round3-source
           bash -n round3-source/deps/build_ffmpeg.sh
+      - name: Adapt WidgetBundle availability dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/patch-round3-widget.py round3-source
       - name: Build submitted application and engine
         working-directory: round3-source
         shell: bash
