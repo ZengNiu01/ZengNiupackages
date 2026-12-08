@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/cloud-round2.yml'
+      - 'scripts/patch-round2-source.py'
 permissions:
   contents: read
 concurrency:
