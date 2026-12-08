@@ -126,6 +126,16 @@ jobs:
         run: |
           set +e
           set -uo pipefail
+          # setup-go@v6 exports GOTOOLCHAIN=local through GITHUB_ENV.
+          # Restore the exact source contract in this step and its child processes.
+          export GOTOOLCHAIN=go1.25.5
+          export GOEXPERIMENT=nojsonv2
+          actual_go=$(go env GOVERSION)
+          printf 'Native Go contract: GOTOOLCHAIN=%s GOEXPERIMENT=%s GOVERSION=%s\n' "$GOTOOLCHAIN" "$GOEXPERIMENT" "$actual_go" | tee cloud-output/go-contract.log
+          if [[ "$actual_go" != go1.25.5 ]]; then
+            echo '::error::Expected Go 1.25.5 before native build'
+            exit 1
+          fi
           bash scripts/cloud-build.sh 2>&1 | tee cloud-output/build-console.log
           status=${PIPESTATUS[0]}
           if [[ "$status" -ne 0 ]]; then
@@ -160,6 +170,7 @@ jobs:
           path: |
             round4-source/cloud-output/precheck-console.log
             round4-source/cloud-output/build-console.log
+            round4-source/cloud-output/go-contract.log
             round4-source/cloud-output/logs/
             round4-source/cloud-output/evidence/
           if-no-files-found: warn
