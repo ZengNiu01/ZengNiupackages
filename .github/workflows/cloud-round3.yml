@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/patch-round3-widget.py round3-source
-      - name: Adapt Swift toolbar and logging call sites
+      - name: Adapt Swift toolbar and isolate initial session loading
         shell: bash
         run: |
           set -euo pipefail

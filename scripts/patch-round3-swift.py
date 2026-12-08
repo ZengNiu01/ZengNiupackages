@@ -24,7 +24,28 @@ for relative, old, new in changes:
         raise SystemExit(f'Swift call-site anchor changed: {relative}')
     if relative.endswith('MacOS27GlassWorkaround.swift'):
         assert 'if #available(iOS 26.0, *), MacOS27GlassWorkaround.isActive {' in text
-    path.write_text(text.replace(old, new))
+    text = text.replace(old, new)
+    if relative.endswith('/ContentView.swift'):
+        start_anchor = '        .task {\n            // [T-p1-delegate-task]'
+        end_anchor = '\n        }\n        .onReceive(NotificationCenter.default.publisher(for: .cloudSyncDidFetchChanges))'
+        assert text.count(start_anchor) == 1 and text.count(end_anchor) == 1
+        start = text.index(start_anchor)
+        body_start = start + len('        .task {\n')
+        end = text.index(end_anchor, body_start)
+        task_body = text[body_start:end]
+        task_body = task_body.replace(
+            '            sessions = await ChatStore.shared.listSessions().filter { !$0.isChild }',
+            '            let loadedSessions: [ChatSession] = await ChatStore.shared.listSessions()\n'
+            '            sessions = loadedSessions.filter { session in !session.isChild }')
+        task_body = task_body.replace('\\(notificationTarget.prefix(8))', '\\(String(notificationTarget.prefix(8)))')
+        method = '\n    @MainActor\n    private func performInitialLoad() async {\n'
+        method += '\n'.join(line[4:] if line.startswith('    ') else line for line in task_body.splitlines())
+        method += '\n    }\n\n'
+        text = text[:start] + '        .task { await performInitialLoad() }' + text[end + len('\n        }'):]
+        insertion = '    // MARK: Stored state used by the extension files'
+        assert text.count(insertion) == 1
+        text = text.replace(insertion, method + insertion)
+    path.write_text(text)
     reports.append({'path': relative, 'before': hashlib.sha256(original).hexdigest(),
                     'after': hashlib.sha256(path.read_bytes()).hexdigest()})
 evidence = root / 'cloud-output/evidence'
