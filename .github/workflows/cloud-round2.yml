@@ -80,6 +80,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install source audit search tool
+        run: brew install ripgrep
       - name: Check source and runner contract
         working-directory: round2-source
         shell: bash
