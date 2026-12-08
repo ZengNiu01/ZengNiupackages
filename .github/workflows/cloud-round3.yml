@@ -1,5 +1,5 @@
 name: Minis round 3 cloud build
-# Retry after GitHub hosted macOS arm64 capacity failure (2026-12-08).
+# Use the Intel pool after hosted macOS arm64 capacity failures.
 on:
   workflow_dispatch:
   push:
@@ -8,11 +8,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: minis-round3-${{ github.ref }}
+  group: minis-round3-intel-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 180
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
