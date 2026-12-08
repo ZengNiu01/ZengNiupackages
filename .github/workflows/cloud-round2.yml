@@ -135,7 +135,7 @@ jobs:
           import re
           text = Path('cloud-output/build-console.log').read_text(errors='replace')
           lines = text.splitlines()
-          matches = [i for i, line in enumerate(lines) if re.search(r'error:|fatal error|BUILD FAILED|failed:', line, re.I)]
+          matches = [i for i, line in enumerate(lines) if re.search(r'(?:^|\s)(?:fatal )?error:\s|\*\* BUILD FAILED \*\*|^ld:|^clang: error|^Traceback \(', line)]
           selected = set()
           for i in matches[:30]:
               selected.update(range(max(0, i-2), min(len(lines), i+4)))
