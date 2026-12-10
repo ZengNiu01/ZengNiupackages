@@ -83,17 +83,18 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Install source audit search tool
+      - name: Check source audit search tool
         timeout-minutes: 10
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p round6-source/cloud-output/logs
           exec > >(tee round6-source/cloud-output/logs/search-tool-setup.log) 2>&1
-          if ! command -v rg >/dev/null; then
-            brew install --force-bottle ripgrep
+          if command -v rg >/dev/null; then
+            rg --version
+          else
+            echo 'ripgrep is unavailable; source audit steps use their pinned Python checks.'
           fi
-          rg --version
       - name: Check source and runner contract
         working-directory: round6-source
         shell: bash
