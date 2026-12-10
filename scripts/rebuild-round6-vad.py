@@ -175,14 +175,15 @@ def main():
     if signature.exists():
         shutil.rmtree(signature)
     binary = rebuilt / NAME
-    compiler = ['clang', '-x', 'c++'] if args.local_compiler else ['xcrun', '--sdk', 'iphoneos', 'clang++']
+    # The C++ driver links libc++ automatically on both device and macOS.
+    compiler = ['clang++'] if args.local_compiler else ['xcrun', '--sdk', 'iphoneos', 'clang++']
     command = compiler + ['-arch', 'arm64', '-miphoneos-version-min=15.0', '-std=c++17', '-O2', '-fPIC', '-dynamiclib',
         '-Werror=unguarded-availability', '-Wl,-fatal_warnings', '-Wl,-install_name,@rpath/' + NAME + '.framework/' + NAME,
         '-Wl,-compatibility_version,1.0', '-Wl,-current_version,1.0', '-F', str(web), '-F', str(onnx),
         '-I', str(web / 'webrtc_audio_processing.framework/Headers'),
         '-I', str(web / 'webrtc_audio_processing.framework/Headers/webrtc-audio-processing-1'),
         '-framework', 'webrtc_audio_processing', '-framework', 'onnxruntime', '-framework', 'Foundation',
-        '-framework', 'CoreFoundation', '-framework', 'CoreML', '-lc++',
+        '-framework', 'CoreFoundation', '-framework', 'CoreML',
         '-Wl,-rpath,@executable_path/Frameworks', '-Wl,-rpath,@loader_path/Frameworks',
         '-o', str(binary)] + [str(p) for p in sorted(source.glob('*.cpp'))]
     # Relative compiler paths work in both the device vroot shell and macOS.
