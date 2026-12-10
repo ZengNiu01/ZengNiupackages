@@ -20,6 +20,7 @@ jobs:
       HOMEBREW_NO_ANALYTICS: '1'
       CLOUD_BOOTSTRAP: roothide
       CLOUD_PACKAGE_VERSION: '1.15.5'
+      CLOUD_MINIMUM_IOS: '15.1'
       GOTOOLCHAIN: go1.25.5
       GOEXPERIMENT: nojsonv2
     steps:
@@ -381,7 +382,7 @@ jobs:
           import re
           text = Path('cloud-output/build-console.log').read_text(errors='replace')
           lines = text.splitlines()
-          matches = [i for i, line in enumerate(lines) if re.search(r'(?:^|\s)(?:fatal )?error:\s|\*\* BUILD FAILED \*\*|^ld:|^clang: error|^Traceback \(', line)]
+          matches = [i for i, line in enumerate(lines) if re.search(r'(?:^|\s)(?:fatal )?error:\s|\*\* BUILD FAILED \*\*|^ld: (?!warning:)|^clang: error|^Traceback \(', line)]
           selected = set()
           for i in matches[:30]:
               selected.update(range(max(0, i-2), min(len(lines), i+4)))
