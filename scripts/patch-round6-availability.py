@@ -155,9 +155,11 @@ for name in ('KimiDeviceLoginSheet', 'CopilotDeviceLoginSheet'):
     ])
 
 for name, count in (('Agent/Speech/SpeechRecognitionManager.swift', 6),
-                    ('Providers/Voice/VoiceProvider.swift', 1),
-                    ('Providers/Voice/SystemVoiceCatalog.swift', 1)):
+                    ('Providers/Voice/VoiceProvider.swift', 1)):
     update(name, lambda t, count=count: replace(t, '.language.languageCode?.identifier', '.languageCode', count))
+update('Providers/Voice/SystemVoiceCatalog.swift', lambda t: replace(replace(t,
+    '.language.languageCode?.identifier', '.languageCode'),
+    '.languageCode.lowercased()', '.languageCode?.lowercased()'))
 update('Views/Chat/Voice/VoiceInputPanel.swift', lambda t: replace(t,
     '.language.languageCode?.identifier', '.languageCode', 2))
 patch('Views/Chat/Voice/VoiceInputPanel.swift', [
