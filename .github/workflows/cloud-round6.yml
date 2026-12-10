@@ -110,6 +110,39 @@ jobs:
           PY
           fi
           exit "$status"
+      - name: Guard iOS 16 trash identifier in iOS 15 FileProvider
+        working-directory: round6-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          changes = {
+              'FileProviderExtension.swift': [
+                  ('        guard identifier != .trashContainer, identifier != .workingSet else { throw missing }',
+                   '        if #available(iOS 16.0, *), identifier == .trashContainer { throw missing }\n        guard identifier != .workingSet else { throw missing }'),
+                  ('        if containerItemIdentifier == .trashContainer { return FileProviderEnumerator(containerItemIdentifier: .trashContainer) }',
+                   '        if #available(iOS 16.0, *), containerItemIdentifier == .trashContainer { return FileProviderEnumerator(containerItemIdentifier: .trashContainer) }'),
+              ],
+              'FileProviderEnumerator.swift': [
+                  ('        if containerItemIdentifier == .trashContainer {',
+                   '        if #available(iOS 16.0, *), containerItemIdentifier == .trashContainer {'),
+              ],
+          }
+          evidence = []
+          for name, replacements in changes.items():
+              p = Path('src/ios/FileProvider') / name
+              source = p.read_text()
+              before = hashlib.sha256(p.read_bytes()).hexdigest()
+              for old, new in replacements:
+                  assert source.count(old) == 1, f'{name}: expected one patch anchor, found {source.count(old)}'
+                  source = source.replace(old, new)
+              p.write_text(source)
+              evidence.append({'path': str(p), 'before': before, 'after': hashlib.sha256(p.read_bytes()).hexdigest()})
+          Path('cloud-output/evidence/fileprovider-availability.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print('Guarded three trash identifier checks; preserved iOS 15 deployment target')
+          PY
       - name: Install native build and packaging tools
         timeout-minutes: 20
         shell: bash
