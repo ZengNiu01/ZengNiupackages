@@ -82,7 +82,16 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install source audit search tool
-        run: brew install ripgrep
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p round6-source/cloud-output/logs
+          exec > >(tee round6-source/cloud-output/logs/search-tool-setup.log) 2>&1
+          if ! command -v rg >/dev/null; then
+            brew install --force-bottle ripgrep
+          fi
+          rg --version
       - name: Check source and runner contract
         working-directory: round6-source
         shell: bash
@@ -102,10 +111,12 @@ jobs:
           fi
           exit "$status"
       - name: Install native build and packaging tools
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
-          brew install ninja llvm lld libarchive pkg-config meson go dpkg ldid zstd
+          exec > >(tee round6-source/cloud-output/logs/native-tool-setup.log) 2>&1
+          brew install --force-bottle ninja llvm lld libarchive pkg-config meson go dpkg ldid zstd
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
       - uses: actions/setup-go@v6
         with:
