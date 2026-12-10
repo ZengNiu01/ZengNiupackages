@@ -11,3 +11,6 @@
 /cloud-sources/
 /sources/
 /Attachments/
+/diagnostics/
+__pycache__/
+*.pyc

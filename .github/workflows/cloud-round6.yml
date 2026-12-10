@@ -359,6 +359,20 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
           xcrun --sdk iphoneos metal --version
+      - name: Rebuild VAD device framework for iOS 15.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp scripts/rebuild-round6-vad.py round6-source/tools/rebuild-vad-ios15.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('round6-source/scripts/cloud-build.sh')
+          text = p.read_text()
+          marker = 'xcodebuild -resolvePackageDependencies -project "$WORK/src/ios/Minis.xcodeproj" -scheme Minis -clonedSourcePackagesDirPath "$OUT/work/app-packages" 2>&1 | tee "$OUT/logs/app-resolve.log"'
+          assert text.count(marker) == 1, 'VAD rebuild insertion anchor changed'
+          text = text.replace(marker, marker + '\npython3 "$ROOT/tools/rebuild-vad-ios15.py" --root "$ROOT" >"$OUT/logs/vad-rebuild.log" 2>&1')
+          p.write_text(text)
+          PY
       - name: Build submitted application and engine
         working-directory: round6-source
         shell: bash

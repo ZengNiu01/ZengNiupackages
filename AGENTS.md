@@ -45,3 +45,21 @@ install, rebuild or replace its debs as part of depiction work.
 - Do not invent missing iterations or dates. The alpha42 upward-fullscreen
   experiment was disabled in favor of rebound; alpha46 SBS diagnostics were
   withdrawn after SIGTRAP. Do not describe either as a verified working feature.
+
+## Minis round 6 cloud build
+
+- `.github/workflows/cloud-round6.yml` assembles the 31 hash-checked source parts,
+  applies the iOS 15 compatibility patches and builds on `macos-26-intel`.
+- Keep `CLOUD_MINIMUM_IOS=15.0`. The VAD v1.0.3 device binary actually requires
+  iOS 15.6; `scripts/rebuild-round6-vad.py` rebuilds its arm64 slice from pinned
+  C++ source immediately after app dependency resolution. Do not lower an
+  existing binary's load-command minimum as a substitute for rebuilding it.
+- The helper pins and verifies source, WebRTC and ONNX archives, audits every
+  arm64 static object, public C exports, install name, rpaths and output minimum.
+  Its JSON evidence and compiler log are included in the cloud logs artifact.
+- The device supports isolated cross-compilation with `--local-compiler` and a
+  prepared resolved-artifact tree, but that does not prove Xcode or app runtime.
+  Inspect actual cloud app/engine results and package audits before reporting
+  success; installation, launch and voice behavior still need device checks.
+- Diagnostics and extracted source stay under ignored `diagnostics/`; do not
+  commit generated packages or modify the six existing repository debs.
