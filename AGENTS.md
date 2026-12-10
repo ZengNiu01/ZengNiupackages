@@ -1,5 +1,21 @@
 # Repository maintenance
 
+## Minis round 7 cloud build
+
+- `.github/workflows/cloud-round7.yml` assembles 31 source parts from
+  `cloud-round7-parts/manifest.json`, verifies each part and the full ZIP, and
+  builds Minis 1.15.6 on `macos-26-intel` with minimum iOS 15.0.
+- Upload source in 10 MiB parts, three parts per commit and push. Push the
+  manifest and workflow only with the final part to trigger the build.
+- The submitted archive already calls `tools/rebuild-vad-ios15.py` exactly once
+  after the app build. Do not insert a duplicate VAD hook.
+- Local validation covers hashes, ZIP CRC, source assertions and script syntax.
+  Xcode app/engine compilation and package audits require the cloud runner;
+  installation, launch and voice behavior require separate device checks.
+- Root-level extracted source and unrelated historical deletions may be present
+  locally; stage only round7 inputs, never all workspace changes for an upload.
+
+
 This workspace is an APT source, not the SplitView tweak source. Do not compile,
 install, rebuild or replace its debs as part of depiction work.
 
