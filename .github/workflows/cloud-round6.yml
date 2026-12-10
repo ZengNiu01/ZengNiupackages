@@ -175,6 +175,62 @@ jobs:
           Path('cloud-output/evidence/ios15-toolbar-locale.json').write_text(json.dumps(evidence, indent=2) + '\n')
           print('Preserved conditional toolbar content and language fallback with iOS 15 APIs')
           PY
+      - name: Preserve iOS 15 helper response and sheet controls
+        working-directory: round6-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          evidence = []
+          def patch(relative, replacements, suffix=''):
+              p = Path(relative)
+              source = p.read_text()
+              before = hashlib.sha256(p.read_bytes()).hexdigest()
+              for old, new in replacements:
+                  assert source.count(old) == 1, f'{relative}: expected one anchor, found {source.count(old)}'
+                  source = source.replace(old, new)
+              p.write_text(source + suffix)
+              evidence.append({'path': relative, 'before': before, 'after': hashlib.sha256(p.read_bytes()).hexdigest()})
+          intent = 'src/ios/Agent/Intents/SendPromptIntent.swift'
+          text = Path(intent).read_text()
+          start = text.index('    @MainActor\n    static func extractResponseText(')
+          end = text.index('\n    }', start) + len('\n    }')
+          method = text[start:end]
+          signature = method[:method.index(' {') + 2]
+          patch(intent, [(method, signature + '\n        MinisResponseText.extractResponseText(from: vm)\n    }')],
+                '\n// Shared with helper jobs on iOS 15; does not depend on AppIntents.\nenum MinisResponseText {\n' + method + '\n}\n')
+          patch('src/ios/Agent/Jobs/HelperRunner.swift', [
+              ('SendPromptIntent.extractResponseText(from: child)', 'MinisResponseText.extractResponseText(from: child)'),
+          ])
+          modifier = '''
+          extension View {
+              @ViewBuilder
+              func minisRound6NavigationBarVisible() -> some View {
+                  if #available(iOS 16.0, *) {
+                      self.toolbar(.visible, for: .navigationBar)
+                  } else {
+                      self.navigationBarHidden(false)
+                  }
+              }
+          }
+          '''
+          patch('src/ios/Views/Chat/HelperSheet.swift', [
+              ('.toolbar(.visible, for: .navigationBar)', '.minisRound6NavigationBarVisible()'),
+          ], modifier)
+          patch('src/ios/Agent/MessageList/CollectionViewMessageListV3/Sheets/MessageListV3SheetPresenters.swift', [
+              ('.toolbar(.visible, for: .navigationBar)', '.minisRound6NavigationBarVisible()'),
+          ])
+          patch('src/ios/Views/ContentView/Sheets/SessionEditSheet.swift', [
+              ('                    .bold()', '                    .font(.body.bold())'),
+          ])
+          patch('src/ios/Views/ContentView/Sidebar/FolderPickerSheet.swift', [
+              ('                            .fontWeight(.semibold)', '                            .font(.body.weight(.semibold))'),
+          ])
+          Path('cloud-output/evidence/ios15-helper-sheet-controls.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print('Preserved response filtering, navigation visibility and button fonts on iOS 15')
+          PY
       - name: Install native build and packaging tools
         timeout-minutes: 20
         shell: bash
