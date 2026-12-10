@@ -231,6 +231,68 @@ jobs:
           Path('cloud-output/evidence/ios15-helper-sheet-controls.json').write_text(json.dumps(evidence, indent=2) + '\n')
           print('Preserved response filtering, navigation visibility and button fonts on iOS 15')
           PY
+      - name: Preserve iOS 15 scheduled actions and chat export
+        working-directory: round6-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          evidence = []
+          def patch(relative, replacements, suffix=''):
+              p = Path(relative)
+              source = p.read_text()
+              before = hashlib.sha256(p.read_bytes()).hexdigest()
+              for old, new in replacements:
+                  assert source.count(old) == 1, f'{relative}: expected one anchor, found {source.count(old)}'
+                  source = source.replace(old, new)
+              p.write_text(source + suffix)
+              evidence.append({'path': relative, 'before': before, 'after': hashlib.sha256(p.read_bytes()).hexdigest()})
+          scheduled = 'src/ios/Views/Chat/ScheduledTaskDetailView.swift'
+          text = Path(scheduled).read_text()
+          start = text.index('        .accessibilityActions {')
+          end = text.index('        .dynamicTypeSize', start)
+          patch(scheduled, [(text[start:end], '''        .minisRound6RunNowAction(offered: runNowOffered(jobId: state.job.id, phase: state.phase)) {
+                      runNow(state.job.id, run: state.job.runsDone)
+                  }
+          ''')], '''
+          private extension View {
+              @ViewBuilder
+              func minisRound6RunNowAction(offered: Bool, action: @escaping () -> Void) -> some View {
+                  if offered {
+                      self.accessibilityAction(named: Text(AppLocalized("Run Now")), action)
+                  } else {
+                      self
+                  }
+              }
+          }
+          ''')
+          export = 'src/ios/Views/Chat/ChatExportRenderer.swift'
+          text = Path(export).read_text()
+          start = text.index('        ViewThatFits(in: .horizontal) {')
+          end = text.index('\n    }', start)
+          original = text[start:end]
+          fallback_start = original.index('            VStack(')
+          fallback = original[fallback_start:original.rfind('\n        }')]
+          replacement = '        if #available(iOS 16.0, *) {\n' + original + '\n        } else {\n' + fallback + '\n        }'
+          patch(export, [
+              (original, replacement),
+              ('    func sizeThatFits(_ proposal: ProposedViewSize,', '    @available(iOS 16.0, *)\n    func sizeThatFits(_ proposal: ProposedViewSize,'),
+              ('if let tv = view as? UITextView, tv.textLayoutManager == nil {', 'if let tv = view as? UITextView, minisRound6UsesTextKit1(tv) {'),
+              ('if let tv = v as? UITextView, tv.textLayoutManager == nil {', 'if let tv = v as? UITextView, minisRound6UsesTextKit1(tv) {'),
+          ], '''
+          @MainActor
+          private func minisRound6UsesTextKit1(_ view: UITextView) -> Bool {
+              if #available(iOS 16.0, *) {
+                  return view.textLayoutManager == nil
+              }
+              return true
+          }
+          ''')
+          Path('cloud-output/evidence/ios15-scheduled-export.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print('Preserved scheduled VoiceOver Run Now and TextKit 1 export on iOS 15; stacked export subtitle fallback')
+          PY
       - name: Install native build and packaging tools
         timeout-minutes: 20
         shell: bash
