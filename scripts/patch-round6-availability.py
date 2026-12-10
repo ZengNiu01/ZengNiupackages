@@ -125,23 +125,6 @@ update('Views/Chat/WebPreviewSheet.swift', lambda t: replace(t,
 update('Views/Chat/AIChatView/Sheets/SpeechLanguagePickerSheet.swift', lambda t: replace(t,
     '.language.languageCode?.identifier', '.languageCode', 3))
 
-# Keep the app, all three extensions, engine, package dependencies and binary
-# validation on the same minimum. These scripts run only in the isolated copy.
-for name in ('cloud-build.sh', 'cloud-prepare.py', 'cloud-package.py'):
-    path = root / 'scripts' / name
-    old = path.read_text()
-    new = old.replace('15.0', '15.1')
-    assert new != old, name
-    if name == 'cloud-prepare.py':
-        new = replace(new, "deployment(app, [target_name], '15.1')",
-                      "deployment(app, [target_name], report['deploymentTarget'])")
-        # SwiftPM supports a custom minor platform version string.
-        new = replace(new, "'.iOS(.v15)'", "'.iOS(\"15.1\")'")
-    path.write_text(new)
-    evidence.append({'path': 'scripts/' + name,
-                     'before': hashlib.sha256(old.encode()).hexdigest(),
-                     'after': hashlib.sha256(new.encode()).hexdigest()})
-
 output = root / 'cloud-output/evidence/ios15-additional-availability.json'
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps(evidence, indent=2) + '\n')

@@ -20,7 +20,7 @@ jobs:
       HOMEBREW_NO_ANALYTICS: '1'
       CLOUD_BOOTSTRAP: roothide
       CLOUD_PACKAGE_VERSION: '1.15.5'
-      CLOUD_MINIMUM_IOS: '15.1'
+      CLOUD_MINIMUM_IOS: '15.0'
       GOTOOLCHAIN: go1.25.5
       GOEXPERIMENT: nojsonv2
     steps:
@@ -386,8 +386,9 @@ jobs:
           selected = set()
           for i in matches[:30]:
               selected.update(range(max(0, i-2), min(len(lines), i+4)))
-          excerpt = '\n'.join(lines[i] for i in sorted(selected)) if selected else '\n'.join(lines[-100:])
-          excerpt = excerpt[:24000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          excerpt = '\n'.join(lines[i] for i in sorted(selected)) if selected else '\n'.join(lines[-40:])
+          # Keep the actual failure tail within GitHub's annotation size limit.
+          excerpt = excerpt[-3500:].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
           print('::error title=Cloud build diagnostic::' + excerpt)
           PY
           fi
