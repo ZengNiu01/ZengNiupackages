@@ -293,6 +293,46 @@ jobs:
           Path('cloud-output/evidence/ios15-scheduled-export.json').write_text(json.dumps(evidence, indent=2) + '\n')
           print('Preserved scheduled VoiceOver Run Now and TextKit 1 export on iOS 15; stacked export subtitle fallback')
           PY
+      - name: Preserve iOS 15 media previews and markdown matching
+        working-directory: round6-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          evidence = []
+          def patch(relative, old, new):
+              p = Path(relative)
+              source = p.read_text()
+              before = hashlib.sha256(p.read_bytes()).hexdigest()
+              assert source.count(old) == 1, f'{relative}: expected one anchor, found {source.count(old)}'
+              p.write_text(source.replace(old, new))
+              evidence.append({'path': relative, 'before': before, 'after': hashlib.sha256(p.read_bytes()).hexdigest()})
+          patch('src/ios/Views/Chat/MinisMediaViews.swift',
+                '        let textView = UITextView(usingTextLayoutManager: true)',
+                '''        let textView: UITextView
+                  if #available(iOS 16.0, *) {
+                      textView = UITextView(usingTextLayoutManager: true)
+                  } else {
+                      textView = UITextView(frame: .zero)
+                  }''')
+          patch('src/ios/Views/Chat/Markdown/Attachments/VideoAttachment.swift',
+                '                let (cgImage, _) = try await generator.image(at: .zero)',
+                '''                let cgImage: CGImage
+                          if #available(iOS 16.0, *) {
+                              (cgImage, _) = try await generator.image(at: .zero)
+                          } else {
+                              cgImage = try generator.copyCGImage(at: .zero, actualTime: nil)
+                          }''')
+          patch('src/ios/Views/Chat/Markdown/Bridge/SelectableMarkdownView.swift',
+                r'        let imageMatches = markdown.ranges(of: /!\[([^\]]*)\]\(([^)]+)\)/)',
+                r'''        let imagePattern = try! NSRegularExpression(pattern: #"!\[([^\]]*)\]\(([^)]+)\)"#)
+                  let imageMatches = imagePattern.matches(in: markdown, range: NSRange(markdown.startIndex..., in: markdown))
+                      .compactMap { Range($0.range, in: markdown) }''')
+          Path('cloud-output/evidence/ios15-media-markdown.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print('Preserved media preview, video thumbnail and Unicode-safe markdown image matching on iOS 15')
+          PY
       - name: Install native build and packaging tools
         timeout-minutes: 20
         shell: bash
