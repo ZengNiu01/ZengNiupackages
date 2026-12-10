@@ -50,6 +50,9 @@ install, rebuild or replace its debs as part of depiction work.
 
 - `.github/workflows/cloud-round6.yml` assembles the 31 hash-checked source parts,
   applies the iOS 15 compatibility patches and builds on `macos-26-intel`.
+- Source identity prechecks require real ripgrep. When it is absent, the workflow
+  downloads the pinned official Intel macOS 14.1.1 archive, verifies its SHA-256
+  and exports it through `GITHUB_PATH`; do not silently skip the runtime audit.
 - Keep `CLOUD_MINIMUM_IOS=15.0`. The VAD v1.0.3 device binary actually requires
   iOS 15.6; `scripts/rebuild-round6-vad.py` rebuilds its arm64 slice from pinned
   C++ source after the app build and before thinning, staging or signing. Xcode
