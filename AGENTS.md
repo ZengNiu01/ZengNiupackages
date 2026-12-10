@@ -70,3 +70,12 @@ install, rebuild or replace its debs as part of depiction work.
   success; installation, launch and voice behavior still need device checks.
 - Diagnostics and extracted source stay under ignored `diagnostics/`; do not
   commit generated packages or modify the six existing repository debs.
+- `scripts/configure-round6-cache.py` patches the assembled coordinator to keep
+  SwiftPM and DerivedData in `.cloud-cache/`, outside the fresh isolated work.
+  Never cache `cloud-output/work` or skip native verification, VAD rebuild or
+  package audits. VAD/thinning/signing operate on product copies, not DerivedData.
+- Actions restores Go/download caches and SwiftPM/DerivedData caches, keyed by
+  Xcode/SDK/architecture/iOS minimum/dependency identity. Only successful builds
+  save caches. The first run populates them; a later matching run measures reuse.
+  Byte-identical prepared inputs restore mtimes from a content-hashed ledger.
+  Native C/FFmpeg builds still run; their build workspace is not cached.

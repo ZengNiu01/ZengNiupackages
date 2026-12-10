@@ -7,6 +7,7 @@ on:
       - '.github/workflows/cloud-round6.yml'
       - 'scripts/patch-round6-availability.py'
       - 'scripts/rebuild-round6-vad.py'
+      - 'scripts/configure-round6-cache.py'
 permissions:
   contents: read
 concurrency:
@@ -373,7 +374,75 @@ jobs:
         with:
           go-version: '1.25.5'
           check-latest: false
-          cache: false
+          cache: false # Explicit Go paths are cached below, including nested modules.
+      - name: Prepare cache identity and paths
+        id: cache-id
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never restore build/work: the coordinator and native build require it fresh.
+          export GOTOOLCHAIN=go1.25.5
+          export GOEXPERIMENT=nojsonv2
+          go env GOMODCACHE GOCACHE | python3 -c 'import sys; from pathlib import Path; p=Path("round6-source/cloud-output/evidence/go-cache-paths.txt"); p.write_text(sys.stdin.read())'
+          python3 - <<'PY'
+          import hashlib, json, os, platform, subprocess
+          from pathlib import Path
+          def output(*args):
+              return subprocess.check_output(args, text=True).strip()
+          identity = {
+              'schema': 1, 'os': platform.system(), 'arch': platform.machine(),
+              'xcode': output('xcodebuild', '-version'),
+              'developerDir': output('xcode-select', '-p'),
+              'deviceSDK': output('xcrun', '--sdk', 'iphoneos', '--show-sdk-version'),
+              'simulatorSDK': output('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'),
+              'sdkBuild': output('xcrun', '--sdk', 'iphoneos', '--show-sdk-build-version'),
+              'go': output('go', 'env', 'GOVERSION'),
+              'goexperiment': os.environ['GOEXPERIMENT'],
+              'minimumIOS': os.environ['CLOUD_MINIMUM_IOS'],
+              'workspace': os.environ['GITHUB_WORKSPACE'],
+              'bootstrap': os.environ['CLOUD_BOOTSTRAP'],
+          }
+          toolchain = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:24]
+          root = Path('round6-source')
+          deps = hashlib.sha256()
+          for p in sorted(root.rglob('*')):
+              if p.is_file() and (p.name in ('go.mod', 'go.sum', 'Package.resolved', 'Package.swift') or p.suffix == '.pbxproj'):
+                  deps.update(p.relative_to(root).as_posix().encode() + b'\0' + p.read_bytes())
+          deps.update(Path('scripts/rebuild-round6-vad.py').read_bytes())
+          deps.update(Path('cloud-round6-parts/manifest.json').read_bytes())
+          dependency = deps.hexdigest()[:24]
+          for name in ('downloads/native', 'downloads/vad', 'swiftpm', 'xcode'):
+              (root / '.cloud-cache' / name).mkdir(parents=True, exist_ok=True)
+          paths = Path('round6-source/cloud-output/evidence/go-cache-paths.txt').read_text().splitlines()
+          assert len(paths) == 2 and all(paths)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('CLOUD_NATIVE_CACHE=' + str((root / '.cloud-cache/downloads/native').resolve()) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              for k, v in {'toolchain': toolchain, 'dependency': dependency, 'gomod': paths[0], 'gobuild': paths[1]}.items():
+                  f.write(k + '=' + v + '\n')
+          identity['dependency'] = dependency
+          Path('round6-source/cloud-output/evidence/cache-identity.json').write_text(json.dumps(identity, indent=2) + '\n')
+          print(json.dumps(identity, indent=2))
+          PY
+      - name: Restore verified downloads and Go caches
+        id: dependency-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            round6-source/.cloud-cache/downloads
+            ${{ steps.cache-id.outputs.gomod }}
+            ${{ steps.cache-id.outputs.gobuild }}
+          key: round6-downloads-v1-${{ steps.cache-id.outputs.toolchain }}-${{ steps.cache-id.outputs.dependency }}
+      - name: Restore SwiftPM and Xcode incremental cache
+        id: xcode-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            round6-source/.cloud-cache/swiftpm
+            round6-source/.cloud-cache/xcode
+          key: round6-xcode-v1-${{ steps.cache-id.outputs.toolchain }}-${{ steps.cache-id.outputs.dependency }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            round6-xcode-v1-${{ steps.cache-id.outputs.toolchain }}-${{ steps.cache-id.outputs.dependency }}-
       - name: Provision official Metal compiler component
         shell: bash
         run: |
@@ -387,15 +456,7 @@ jobs:
         run: |
           set -euo pipefail
           cp scripts/rebuild-round6-vad.py round6-source/tools/rebuild-vad-ios15.py
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('round6-source/scripts/cloud-build.sh')
-          text = p.read_text()
-          marker = 'xcodebuild -project "$WORK/src/ios/Minis.xcodeproj" -scheme Minis -derivedDataPath "$DERIVED_APP" -clonedSourcePackagesDirPath "$OUT/work/app-packages" -resultBundlePath "$OUT/evidence/Minis.xcresult" "${COMMON[@]}" build 2>&1 | tee "$OUT/logs/app-build.log"'
-          assert text.count(marker) == 1, 'VAD rebuild insertion anchor changed'
-          text = text.replace(marker, marker + '\npython3 "$ROOT/tools/rebuild-vad-ios15.py" --root "$ROOT" >"$OUT/logs/vad-rebuild.log" 2>&1')
-          p.write_text(text)
-          PY
+          python3 scripts/configure-round6-cache.py round6-source
       - name: Build submitted application and engine
         working-directory: round6-source
         shell: bash
@@ -431,6 +492,23 @@ jobs:
           PY
           fi
           exit "$status"
+      - name: Save verified downloads and Go caches
+        if: success() && steps.dependency-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            round6-source/.cloud-cache/downloads
+            ${{ steps.cache-id.outputs.gomod }}
+            ${{ steps.cache-id.outputs.gobuild }}
+          key: ${{ steps.dependency-cache.outputs.cache-primary-key }}
+      - name: Save SwiftPM and Xcode incremental cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            round6-source/.cloud-cache/swiftpm
+            round6-source/.cloud-cache/xcode
+          key: ${{ steps.xcode-cache.outputs.cache-primary-key }}
       - name: Upload installable packages
         if: success()
         uses: actions/upload-artifact@v5

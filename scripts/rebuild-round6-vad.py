@@ -126,6 +126,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--cache', type=Path)
+    parser.add_argument('--products', type=Path, help='Isolated product copy, outside cached DerivedData')
+    parser.add_argument('--resolver', type=Path, help='Resolver artifacts containing the original ABI header')
     parser.add_argument('--local-compiler', action='store_true', help='Use the prepared device clang; compile only, never execute')
     args = parser.parse_args()
     root = args.root.resolve(strict=True)
@@ -143,6 +145,9 @@ def main():
                 shutil.copyfileobj(response, stream)
         require(hashlib.sha256(archive.read_bytes()).hexdigest() == digest, 'Input checksum mismatch: ' + name)
         records[name] = {'url': url, 'sha256': digest}
+        if cached and not cached.exists():
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(archive, cached)
         unpack(archive, work / name.split('.')[0])
     source = work / 'source' / NAME
     web = work / 'webrtc' / 'webrtc_audio_processing.xcframework/ios-arm64'
@@ -151,14 +156,14 @@ def main():
         'webrtc': web / 'webrtc_audio_processing.framework/webrtc_audio_processing',
         'onnx': onnx / 'onnxruntime.framework/onnxruntime',
     }.items()}
-    products = out / 'work/app-derived/Build/Products/Release-iphoneos'
+    products = args.products or out / 'work/app-derived/Build/Products/Release-iphoneos'
     artifacts = [p for p in products.rglob(NAME + '.framework')
                  if p.parent.name == 'Frameworks' and p.parent.parent.suffix == '.app']
     require(len(artifacts) == 1, 'Expected exactly one built app VAD framework: ' + repr([str(p) for p in artifacts]))
     artifact = artifacts[0]
     # Xcode removes Headers when embedding frameworks into the application.
     # Validate the public ABI against the unstripped resolver device slice.
-    resolver = out / 'work/app-packages/artifacts'
+    resolver = args.resolver or out / 'work/app-packages/artifacts'
     headers = [p for p in resolver.rglob('c_wrapper.h')
                if p.parent.name == 'Headers'
                and p.parent.parent.name == NAME + '.framework'
