@@ -333,6 +333,9 @@ jobs:
           Path('cloud-output/evidence/ios15-media-markdown.json').write_text(json.dumps(evidence, indent=2) + '\n')
           print('Preserved media preview, video thumbnail and Unicode-safe markdown image matching on iOS 15')
           PY
+      - name: Preserve iOS 15 remaining controls and layouts
+        shell: bash
+        run: python3 scripts/patch-round6-availability.py round6-source
       - name: Install native build and packaging tools
         timeout-minutes: 20
         shell: bash
