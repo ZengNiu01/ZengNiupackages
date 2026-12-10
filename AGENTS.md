@@ -61,6 +61,9 @@ install, rebuild or replace its debs as part of depiction work.
 - The helper pins and verifies source, WebRTC and ONNX archives, audits every
   arm64 static object, public C exports, install name, rpaths and output minimum.
   Its JSON evidence and compiler log are included in the cloud logs artifact.
+  Xcode strips Headers from embedded frameworks; compare the pinned source header
+  with the unique resolver `ios-arm64` header, then audit and replace the embedded
+  app binary. Do not require Headers in the embedded app or skip ABI checks.
 - The device supports isolated cross-compilation with `--local-compiler` and a
   prepared resolved-artifact tree, but that does not prove Xcode or app runtime.
   Inspect actual cloud app/engine results and package audits before reporting

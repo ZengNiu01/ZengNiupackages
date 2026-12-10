@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/cloud-round6.yml'
       - 'scripts/patch-round6-availability.py'
+      - 'scripts/rebuild-round6-vad.py'
 permissions:
   contents: read
 concurrency:

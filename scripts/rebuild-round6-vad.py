@@ -156,7 +156,15 @@ def main():
                  if p.parent.name == 'Frameworks' and p.parent.parent.suffix == '.app']
     require(len(artifacts) == 1, 'Expected exactly one built app VAD framework: ' + repr([str(p) for p in artifacts]))
     artifact = artifacts[0]
-    require((artifact / 'Headers/c_wrapper.h').read_bytes() == (source / 'c_wrapper.h').read_bytes(), 'VAD public ABI differs')
+    # Xcode removes Headers when embedding frameworks into the application.
+    # Validate the public ABI against the unstripped resolver device slice.
+    resolver = out / 'work/app-packages/artifacts'
+    headers = [p for p in resolver.rglob('c_wrapper.h')
+               if p.parent.name == 'Headers'
+               and p.parent.parent.name == NAME + '.framework'
+               and p.parent.parent.parent.name == 'ios-arm64']
+    require(len(headers) == 1, 'Expected exactly one resolver VAD device header: ' + repr([str(p) for p in headers]))
+    require(headers[0].read_bytes() == (source / 'c_wrapper.h').read_bytes(), 'VAD public ABI differs')
     spec = importlib.util.spec_from_file_location('vad_dyld', root / 'tools/devkit-dyld.py')
     dyld = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dyld)
