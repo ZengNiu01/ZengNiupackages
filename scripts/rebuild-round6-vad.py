@@ -151,8 +151,10 @@ def main():
         'webrtc': web / 'webrtc_audio_processing.framework/webrtc_audio_processing',
         'onnx': onnx / 'onnxruntime.framework/onnxruntime',
     }.items()}
-    artifacts = list((out / 'work/app-packages/artifacts').rglob('ios-arm64/' + NAME + '.framework'))
-    require(len(artifacts) == 1, 'Expected exactly one resolved VAD device framework')
+    products = out / 'work/app-derived/Build/Products/Release-iphoneos'
+    artifacts = [p for p in products.rglob(NAME + '.framework')
+                 if p.parent.name == 'Frameworks' and p.parent.parent.suffix == '.app']
+    require(len(artifacts) == 1, 'Expected exactly one built app VAD framework: ' + repr([str(p) for p in artifacts]))
     artifact = artifacts[0]
     require((artifact / 'Headers/c_wrapper.h').read_bytes() == (source / 'c_wrapper.h').read_bytes(), 'VAD public ABI differs')
     spec = importlib.util.spec_from_file_location('vad_dyld', root / 'tools/devkit-dyld.py')
