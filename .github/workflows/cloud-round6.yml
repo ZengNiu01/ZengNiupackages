@@ -143,6 +143,38 @@ jobs:
           Path('cloud-output/evidence/fileprovider-availability.json').write_text(json.dumps(evidence, indent=2) + '\n')
           print('Guarded three trash identifier checks; preserved iOS 15 deployment target')
           PY
+      - name: Preserve iOS 15 toolbar and locale compatibility
+        working-directory: round6-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          evidence = []
+          def patch(relative, replacements):
+              p = Path(relative)
+              source = p.read_text()
+              before = hashlib.sha256(p.read_bytes()).hexdigest()
+              for old, new in replacements:
+                  assert source.count(old) == 1, f'{relative}: expected one anchor, found {source.count(old)}'
+                  source = source.replace(old, new)
+              p.write_text(source)
+              evidence.append({'path': relative, 'before': before, 'after': hashlib.sha256(p.read_bytes()).hexdigest()})
+          patch('src/ios/Views/Rootfs/ISHTerminalView.swift', [
+              ('            if showCloseButton {\n                ToolbarItem(placement: .navigationBarLeading) {',
+               '            ToolbarItem(placement: .navigationBarLeading) {\n                if showCloseButton {'),
+          ])
+          patch('src/ios/Views/Rootfs/FileBrowserView.swift', [
+              ('            if case .loaded = loadState {\n                ToolbarItem(placement: .navigationBarLeading) {',
+               '            ToolbarItem(placement: .navigationBarLeading) {\n                if case .loaded = loadState {'),
+          ])
+          patch('src/ios/Agent/Chat/AIChatViewModel+TitleGeneration.swift', [
+              ('Locale.current.language.languageCode?.identifier', 'Locale.current.languageCode'),
+          ])
+          Path('cloud-output/evidence/ios15-toolbar-locale.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print('Preserved conditional toolbar content and language fallback with iOS 15 APIs')
+          PY
       - name: Install native build and packaging tools
         timeout-minutes: 20
         shell: bash
