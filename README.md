@@ -1,8 +1,8 @@
-# ys8smjzty4-dot/ZengNiupackages
+# ZengNiu01/ZengNiupackages
 
 An APT source for jailbroken iOS, published with Apelin.
 
-Add `https://ys8smjzty4-dot.github.io/ZengNiupackages/` in Irisin.
+Add `https://zengniu01.github.io/ZengNiupackages/` in Irisin.
 
 ## How it works
 
